@@ -1,0 +1,15 @@
+/target/
+/dist/
+*.zip
+*.exe
+*.pdb
+*.ini
+*.pcm
+*.mkv
+*.webm
+*.mp4
+*.part
+*.log
+.vs/
+.idea/
+.vscode/
