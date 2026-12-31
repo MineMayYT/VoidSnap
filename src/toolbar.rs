@@ -62,7 +62,7 @@ pub fn hint(id: &str) -> String {
         "redact" => "Solid redaction",
         "pixelate" => "Pixelate",
         "eyedropper" => "Pick from screen",
-        "swatch" => "Change ink color",
+        "swatch" | "ink" => "Color wheel",
         "minus" => "Thinner",
         "plus" => "Thicker",
         "opacity" => "Opacity",

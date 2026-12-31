@@ -7,6 +7,7 @@ mod export;
 mod host;
 mod model;
 mod paint;
+mod picker;
 mod settings;
 mod video;
 use anyhow::{Context, Result};

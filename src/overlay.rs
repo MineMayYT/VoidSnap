@@ -1,3 +1,4 @@
+use crate::picker::{Picker, Response};
 use crate::{
     capture, common::*, draw::Canvas, export, host::*, model::*, paint, toolbar::*, video,
 };
@@ -57,6 +58,7 @@ struct Editor {
     zoom: i32,
     tip: String,
     ink: u32,
+    picker: Option<Picker>,
     thickness: i32,
     opacity: i32,
     quit: bool,
@@ -137,6 +139,7 @@ pub fn open(
         let mut v = Editor {
             h,
             ink: cfg.rgb("Ink RGB"),
+            picker: None,
             thickness: cfg.n("Stroke (px)"),
             opacity: cfg.n("Opacity %"),
             cfg,
@@ -458,7 +461,11 @@ impl Editor {
                 "minus plus | opacity eyedropper swatch",
                 (panel.0, y2),
                 36,
-                &[],
+                if self.picker.is_some() {
+                    &["swatch"]
+                } else {
+                    &[]
+                },
                 self.hover,
                 self.pressed,
                 a,
@@ -466,8 +473,23 @@ impl Editor {
             let x = style.end().0 + 8;
             let b = Box2(x, y2, 158, 48);
             c.panel(b, 9);
-            c.fill(Box2(x + 12, y2 + 14, 20, 20), 10, self.ink, 1.);
-            c.edge(Box2(x + 12, y2 + 14, 20, 20), 10, 0x555555, 1.);
+            let chip = Box2(x + 12, y2 + 14, 20, 20);
+            self.buttons.push(Button {
+                id: "ink",
+                b: chip.pad(10),
+            });
+            c.fill(
+                chip,
+                10,
+                self.picker.as_ref().map_or(self.ink, Picker::rgb),
+                1.,
+            );
+            c.edge(
+                chip,
+                10,
+                if self.hover == "ink" { WHITE } else { 0x555555 },
+                1.,
+            );
             c.text(
                 &format!("{} px     {}%", self.thickness, self.opacity),
                 Box2(x + 36, y2, 114, 48),
@@ -477,6 +499,10 @@ impl Editor {
             );
         }
         c.fade = 1.;
+        if let Some(picker) = &mut self.picker {
+            picker.paint(c, "Ink color");
+            return;
+        }
         if !self.hover.is_empty() && self.hover_at.elapsed().as_millis() > 450 {
             if let Some(btn) = self.buttons.iter().find(|b| b.id == self.hover) {
                 let y = if btn.b.1 > m.1 + 45 {
@@ -544,13 +570,21 @@ impl Editor {
                 c.image(&self.image, b, Some(b));
             } else {
                 if self.dirty {
-                    self.tile =
-                        paint::render(&self.base, &self.history.now, b, if simple { 0 } else { t })
-                            .and_then(|p| {
-                                c.bitmap(p.width(), p.height(), p.data())
-                                    .ok()
-                                    .map(|v| (b, v))
-                            });
+                    // Preview a new color without changing undo history during drags.
+                    let mut preview;
+                    let scene = if let (Some(picker), Some(i)) = (&self.picker, self.selected) {
+                        preview = self.history.now.clone();
+                        preview.ink[i].color = picker.rgb();
+                        &preview
+                    } else {
+                        &self.history.now
+                    };
+                    self.tile = paint::render(&self.base, scene, b, if simple { 0 } else { t })
+                        .and_then(|p| {
+                            c.bitmap(p.width(), p.height(), p.data())
+                                .ok()
+                                .map(|v| (b, v))
+                        });
                     self.dirty = false;
                 }
                 if let Some((r, img)) = &self.tile {
@@ -581,7 +615,8 @@ impl Editor {
         } else {
             self.buttons.clear();
         }
-        if self.cfg.on("Magnifier")
+        if self.picker.is_none()
+            && self.cfg.on("Magnifier")
             && (!self.edit
                 || self.tool == "eyedropper"
                 || matches!(self.drag, Some(Drag::Move(_, _, None))))
@@ -799,23 +834,28 @@ impl Editor {
                 };
                 self.tip = format!("Export size    {}%", s);
             }
-            "minus" | "plus" | "swatch" | "opacity" => {
+            "swatch" | "ink" => {
+                if let Some(button) = self.buttons.iter().find(|b| b.id == "swatch") {
+                    let toolbar = self
+                        .buttons
+                        .iter()
+                        .filter(|b| b.id != "ink")
+                        .fold(button.b, |r, b| r.union(b.b));
+                    let anchor = Box2(button.b.mid().0, toolbar.1 - 6, 0, toolbar.3 + 12);
+                    self.picker = Some(Picker::new(anchor, self.mon, self.ink));
+                    self.hover = "";
+                    self.pressed = "";
+                }
+            }
+            "minus" | "plus" | "opacity" => {
                 match id {
                     "minus" => self.thickness = (self.thickness - 1).max(1),
                     "plus" => self.thickness = (self.thickness + 1).min(80),
-                    "opacity" => {
+                    _ => {
                         self.opacity = if self.opacity <= 20 {
                             100
                         } else {
                             self.opacity - 20
-                        }
-                    }
-                    _ => {
-                        self.ink = match self.ink {
-                            WHITE => 0xaaaaaa,
-                            0xaaaaaa => 0x555555,
-                            0x555555 => 0,
-                            _ => WHITE,
                         }
                     }
                 }
@@ -1190,6 +1230,61 @@ impl View for Editor {
     }
     fn event(&mut self, h: HWND, m: u32, w: usize, l: isize) -> bool {
         let p = xy(l);
+        if let Some(picker) = &mut self.picker {
+            let previous = picker.rgb();
+            let response = picker.event(h, m, w, l);
+            match response {
+                Response::Pass => (),
+                Response::Handled => return true,
+                Response::Changed => {
+                    self.dirty |= self.selected.is_some() && previous != picker.rgb();
+                    refresh(h);
+                    return true;
+                }
+                Response::Accept | Response::Outside | Response::Cancel => {
+                    picker.release();
+                    if !matches!(response, Response::Cancel) {
+                        self.ink = picker.rgb();
+                        if let Some(i) = self.selected {
+                            if self.history.now.ink[i].color != self.ink {
+                                self.history.checkpoint();
+                                self.history.now.ink[i].color = self.ink;
+                            }
+                        }
+                    }
+                    self.picker = None;
+                    self.dirty |= self.selected.is_some();
+                    refresh(h);
+                    if !matches!(response, Response::Outside) {
+                        return true;
+                    }
+                    if m == WM_LBUTTONDOWN {
+                        // Allow the next stroke to start without an extra confirmation click.
+                        match self.hit(p) {
+                            "swatch" | "ink" => return true,
+                            "" if !matches!(
+                                self.tool,
+                                "pen"
+                                    | "pencil"
+                                    | "highlighter"
+                                    | "line"
+                                    | "arrow"
+                                    | "rect"
+                                    | "oval"
+                                    | "circle"
+                                    | "rounded"
+                                    | "text"
+                                    | "number"
+                            ) || !self.bounds().is_some_and(|b| b.has(p)) =>
+                            {
+                                return true
+                            }
+                            _ => (),
+                        }
+                    }
+                }
+            }
+        }
         match m {
             WM_TIMER => {
                 self.timer();

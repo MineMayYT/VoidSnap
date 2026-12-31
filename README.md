@@ -14,12 +14,12 @@
 <a id="download"></a>
 ## Download
 
-| Windows x64 · 0.9.0 RC1 | What you get |
+| Windows x64 · 0.9.0 RC2 | What you get |
 | --- | --- |
-| **[Full portable ZIP](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.1/VoidSnap-Portable-x64.zip)** · ~39 MiB | Screenshots, annotations, AVIF and video with audio. Includes the FFmpeg executable. |
-| **[Stills ZIP](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.1/VoidSnap-Stills-x64.zip)** · ~1 MiB | PNG, JPEG, WebP and the same editor. Video and AVIF require the local codec executable. |
+| **[Full portable ZIP](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.2/VoidSnap-Portable-x64.zip)** · ~38 MiB | Screenshots, annotations, AVIF and video with audio. Includes the FFmpeg executable. |
+| **[Stills ZIP](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.2/VoidSnap-Stills-x64.zip)** · ~1 MiB | PNG, JPEG, WebP and the same editor. Video and AVIF require the local codec executable. |
 
-[Release notes](https://github.com/MineMayYT/VoidSnap/releases/tag/v0.9.0-rc.1) · [SHA-256 checksums](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.1/SHA256SUMS.txt) · [Performance tests](BENCHMARKS.md)
+[Release notes](https://github.com/MineMayYT/VoidSnap/releases/tag/v0.9.0-rc.2) · [SHA-256 checksums](https://github.com/MineMayYT/VoidSnap/releases/download/v0.9.0-rc.2/SHA256SUMS.txt) · [Performance tests](BENCHMARKS.md)
 
 1. Extract the whole ZIP to a writable folder. Keep the executables together. These builds are unsigned.
 2. Open **VoidSnap.exe**. Drag a rectangle on the frozen desktop.
@@ -75,7 +75,11 @@ The second row shows the **•••** menu. Hover a button for its label. The w
 | Crop · Rotate · Resize | Limit the output area, rotate export in 90° steps or cycle the output scale. |
 | Delete · Clear · Save As · Settings | Delete one object, remove all annotations, select a destination with **Ctrl + Shift + S**, or open preferences. |
 
-The style strip changes line width, opacity and ink. Choose **Pointer** to select an existing object first. **Delete** removes it. While editing, **M**, **P**, **A** and **T** switch to pointer, pen, arrow and text.
+Click the **palette** or the **color dot** on the style strip. Drag around the wheel to change hue, toward the center for less saturation, or up and down the slider for brightness. The mouse wheel also changes brightness. Pick one of ten swatches for a quick change. **Done** or **Enter** accepts the color. **Esc** restores the previous color. The strip also controls line width and opacity.
+
+![VoidSnap color wheel, brightness slider and ten swatches](docs/color-wheel.png)
+
+Choose **Pointer** to select an existing object first. **Delete** removes it. While editing, **M**, **P**, **A** and **T** switch to pointer, pen, arrow and text.
 
 > [!IMPORTANT]
 > Use **Redact** for sensitive text. Blur and pixelation can leave details recognizable. Check the exported image before sharing. Window capture includes other windows covering the selected area.
@@ -160,7 +164,7 @@ Right-click the tray icon → **Settings**. Click values to cycle forward, right
 | **Custom quality** | `85` | Quality value from 1 to 100 for Custom. |
 | **Target KiB** | `0` | Set a size goal. Zero disables it. |
 | **Image scale %** | `100` | Output dimensions from 5 to 100% of the original. |
-| **Background RGB** | `000000` | Six hex digits for the fill behind a shape in opaque exports. |
+| **Background RGB** | `000000` | Pick a swatch or type six hex digits for the background in opaque exports. |
 | **Preview on save** | `Off` | Inspect output size, compression ratio and colors before saving a screenshot. |
 | **Adaptive quality** | `On` | Use a simple flat-color check to adjust lossy quality within the preset. |
 
@@ -173,7 +177,7 @@ Right-click the tray icon → **Settings**. Click values to cycle forward, right
 | --- | --- | --- |
 | **Stroke (px)** | `4` | Base width of strokes, 1–80 pixels. |
 | **Opacity %** | `100` | Ink opacity from 5 to 100%. |
-| **Ink RGB** | `FFFFFF` | Default drawing color in six-digit hex. |
+| **Ink RGB** | `FFFFFF` | Click the swatch for the color wheel or type six hex digits. Apply saves the default for new captures. |
 | **Corner radius** | `22` | Rounding in pixels, 0–1000. |
 | **Lasso smoothing** | `2` | 0–5 smoothing passes on freehand paths. |
 

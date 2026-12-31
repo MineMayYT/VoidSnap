@@ -1,3 +1,4 @@
+use crate::picker::{Picker, Response};
 use crate::{common::*, draw::Canvas, host::*, model::*};
 use windows_sys::Win32::System::Registry::*;
 const W: i32 = 704;
@@ -22,6 +23,7 @@ pub fn open() -> anyhow::Result<()> {
             &mut Settings {
                 c: Config::load(),
                 tab: 0,
+                picker: None,
                 edit: None,
                 value: String::new(),
                 fresh: false,
@@ -35,6 +37,7 @@ pub fn open() -> anyhow::Result<()> {
 struct Settings {
     c: Config,
     tab: usize,
+    picker: Option<(&'static str, Picker)>,
     edit: Option<usize>,
     value: String,
     fresh: bool,
@@ -187,6 +190,11 @@ impl Settings {
         }
         let i = ((p.1 - 76) / 38) as usize;
         if let Some(&(k, _, rule)) = FIELDS[self.tab].get(i) {
+            if rule == "hex" && p.0 >= 604 && p.0 < 682 {
+                let anchor = Box2(604, 76 + i as i32 * 38, 78, 34);
+                self.picker = Some((k, Picker::new(anchor, Box2(0, 0, W, H), self.c.rgb(k))));
+                return;
+            }
             let s = self.c.s(k);
             if rule.contains('|') {
                 let opts: Vec<_> = rule.split('|').collect();
@@ -237,7 +245,15 @@ impl View for Settings {
         for (i, (key, _, rule)) in FIELDS[self.tab].iter().enumerate() {
             let b = Box2(208, 76 + i as i32 * 38, 474, 34);
             let edit = self.edit == Some(i);
-            let s = if edit { &self.value } else { self.c.s(key) };
+            let preview = self
+                .picker
+                .as_ref()
+                .filter(|(k, _)| k == key)
+                .map(|(_, picker)| format!("{:06X}", picker.rgb()));
+            let s =
+                preview
+                    .as_deref()
+                    .unwrap_or_else(|| if edit { &self.value } else { self.c.s(key) });
             c.fill(
                 b,
                 6,
@@ -267,6 +283,13 @@ impl View for Settings {
                 if edit { 0xffffff } else { 0xbcbcbc },
                 false,
             );
+            if *rule == "hex" {
+                let rgb = u32::from_str_radix(s, 16).unwrap_or_else(|_| self.c.rgb(key));
+                let chip = Box2(615, b.1 + 7, 28, 20);
+                c.fill(chip, 6, rgb, 1.);
+                c.edge(chip, 6, 0x646464, 1.);
+                c.icon("palette", Box2(653, b.1 + 7, 20, 20), false);
+            }
             if rule.contains('|') {
                 c.icon("right", Box2(658, b.1 + 9, 15, 15), false);
             }
@@ -276,7 +299,8 @@ impl View for Settings {
         } else {
             match self.tab {
                 2 => "Volumes at zero disable the input. WebM uses AV1.",
-                3 => "Target 0 = unlimited. PNG is always lossless.",
+                3 => "Target 0 = unlimited. Click the color for the wheel.",
+                4 => "Click the color for the wheel or edit the HEX value.",
                 6 => "Click a row and press the new keys.",
                 _ => "Click a value to edit. Right-click cycles backward.",
             }
@@ -284,8 +308,43 @@ impl View for Settings {
         c.text(hint, Box2(208, 540, 350, 35), 13, 0xaaaaaa, false);
         c.fill(Box2(565, 540, 119, 35), 8, 0xffffff, 1.);
         c.text("Apply", Box2(565, 540, 119, 35), 14, 0, true);
+        if let Some((key, picker)) = &mut self.picker {
+            picker.paint(
+                c,
+                if *key == "Ink RGB" {
+                    "Ink color"
+                } else {
+                    "Background"
+                },
+            );
+        }
     }
     fn event(&mut self, h: HWND, m: u32, w: usize, l: isize) -> bool {
+        if let Some((key, picker)) = &mut self.picker {
+            let response = picker.event(h, m, w, l);
+            match response {
+                Response::Pass => (),
+                Response::Handled => return true,
+                Response::Changed => {
+                    refresh(h);
+                    return true;
+                }
+                Response::Accept | Response::Outside | Response::Cancel => {
+                    picker.release();
+                    if !matches!(response, Response::Cancel) {
+                        self.c.put(key, &format!("{:06X}", picker.rgb()));
+                    }
+                    self.picker = None;
+                    refresh(h);
+                    if !matches!(response, Response::Outside)
+                        || m != WM_LBUTTONDOWN
+                        || !Box2(565, 540, 119, 35).has(xy(l))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
         match m {
             WM_MOUSEMOVE => self.hover = xy(l),
             WM_LBUTTONDOWN | WM_RBUTTONDOWN => self.click(h, xy(l), m == WM_RBUTTONDOWN),
